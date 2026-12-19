@@ -1,0 +1,64 @@
+CREATE TABLE Data_log_B AS
+WITH normalized_data_data AS(
+	SELECT * ,printf("%06d",campaign_id) as normalized FROM Data_Audit_log dal 
+),
+adpulse_campaigns_n AS(
+	SELECT * ,printf("%06d",campaign_id) as normalized FROM adpulse_campaigns ac 
+),
+deduplicated AS(
+ SELECT DISTINCT * FROM normalized_data_data 
+),
+bucket AS(
+ SELECT *, 
+ CASE 
+ 	WHEN discount_granted_pct<=12 THEN 'LOW'
+ 	WHEN discount_granted_pct<=22 THEN 'MEDIUM'
+ 	ELSE 'HIGH'
+ END AS bucket_discount_list FROM deduplicated 
+),
+net_revenue AS(
+	SELECT n.*,a.*,
+	SUM(
+         a.list_price_inr *
+          (1 - n.discount_granted_pct / 100.0)
+    ) AS total_net_revenue
+    FROM bucket AS n
+    RIGHT JOIN adpulse_campaigns_n AS a ON n.normalized =a.normalized
+    GROUP BY a.normalized
+)
+SELECT DISTINCT n.normalized AS campaign_id ,n.channel_group ,n.discount_granted_pct,n.total_net_revenue FROM net_revenue AS n
+
+PRAGMA table_info(Data_Audit_log);
+
+PRAGMA table_info(adpulse_campaigns);
+
+CREATE TABLE Data_log AS
+WITH normalized_data_data AS(
+	SELECT * ,printf("%06d",campaign_id) as normalized FROM Data_Audit_log dal 
+),
+adpulse_campaigns_n AS(
+	SELECT * ,printf("%06d",campaign_id) as normalized FROM adpulse_campaigns ac 
+),
+deduplicated AS(
+ SELECT DISTINCT * FROM normalized_data_data 
+),
+bucket AS(
+ SELECT *, 
+ CASE 
+ 	WHEN discount_granted_pct<=12 THEN 'LOW'
+ 	WHEN discount_granted_pct<=22 THEN 'MEDIUM'
+ 	ELSE 'HIGH'
+ END AS bucket_discount_list FROM deduplicated 
+),
+net_revenue AS(
+	SELECT n.*,a.*,
+	SUM(
+         a.list_price_inr *
+          (1 - n.discount_granted_pct / 100.0)
+    ) AS total_net_price
+    FROM bucket AS n
+    RIGHT JOIN adpulse_campaigns_n AS a ON n.normalized =a.normalized
+    GROUP BY n.lead_id
+)
+SELECT DISTINCT n.normalized AS campaign_id ,n.channel_group,n.lead_id  ,n.discount_granted_pct,n.bucket_discount_list,n.converted_flag ,n.total_net_price FROM net_revenue AS n
+
